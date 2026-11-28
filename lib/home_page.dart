@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'entry_sheet.dart';
 import 'models.dart';
 import 'settings_pages.dart';
@@ -95,9 +95,9 @@ class HomePage extends StatelessWidget {
   Widget _div(Pal p, String t) => Padding(
         padding: const EdgeInsets.only(top: 18, bottom: 12),
         child: Row(children: [
-          Expanded(child: Divider(color: p.mute.withOpacity(.4), thickness: 2)),
+          Expanded(child: Divider(color: p.mute.withValues(alpha: .4), thickness: 2)),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Tag(t)),
-          Expanded(child: Divider(color: p.mute.withOpacity(.4), thickness: 2)),
+          Expanded(child: Divider(color: p.mute.withValues(alpha: .4), thickness: 2)),
         ]),
       );
 
@@ -127,7 +127,7 @@ class HomePage extends StatelessWidget {
           _tile(p.grey, p.ink, days == 0 ? '–' : short(spent / days), 'Per day'),
         ]),
         const SizedBox(height: 14),
-        Container(height: 2, color: p.mute.withOpacity(.3)),
+        Container(height: 2, color: p.mute.withValues(alpha: .3)),
         const SizedBox(height: 12),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -161,7 +161,7 @@ class HomePage extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               FittedBox(child: Text(inr(tot[c.id] ?? 0), style: heavy(fg, 18))),
-              Text('${c.name} · ${cnt[c.id] ?? 0}', style: mono(fg.withOpacity(.75), size: 11, w: FontWeight.w500, ls: 0)),
+              Text('${c.name} · ${cnt[c.id] ?? 0}', style: mono(fg.withValues(alpha: .75), size: 11, w: FontWeight.w500, ls: 0)),
               if (b != null) ...[
                 const SizedBox(height: 8),
                 Container(
@@ -170,7 +170,7 @@ class HomePage extends StatelessWidget {
                   child: FractionallySizedBox(widthFactor: pct.clamp(0.0, 1.0), child: Container(color: pct >= .9 ? p.red : p.green)),
                 ),
                 const SizedBox(height: 4),
-                Text('Limit ${short(b)}', style: mono(fg.withOpacity(.75), size: 11, w: FontWeight.w500, ls: 0)),
+                Text('Limit ${short(b)}', style: mono(fg.withValues(alpha: .75), size: 11, w: FontWeight.w500, ls: 0)),
               ],
             ]),
           ),
