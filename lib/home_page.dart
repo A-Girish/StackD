@@ -1,339 +1,276 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
+import 'category_pages.dart';
 import 'entry_sheet.dart';
+import 'fx.dart';
+import 'goals_page.dart';
+import 'insights_page.dart';
 import 'models.dart';
 import 'settings_pages.dart';
+import 'transactions_page.dart';
 import 'store.dart';
 import 'theme.dart';
 import 'util.dart';
+import 'widgets.dart';
 
 class HomePage extends StatelessWidget {
   final AppStore s;
-  const HomePage(this.s, {super.key});
+  final VoidCallback onSeeAll;
+  const HomePage(this.s, {super.key, required this.onSeeAll});
 
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
     final items = s.monthEntries;
-    final tot = <String, double>{};
-    final cnt = <String, int>{};
-    double spent = 0, inv = 0;
+    final inc = s.sumType(items, 'income'), spent = s.sumType(items, 'expense'), inv = s.sumType(items, 'investment');
+    final tot = <String, double>{}, cnt = <String, int>{};
     for (final e in items) {
       tot[e.cat] = (tot[e.cat] ?? 0) + e.amt;
       cnt[e.cat] = (cnt[e.cat] ?? 0) + 1;
-      if (e.cat == 'investments') { inv += e.amt; } else { spent += e.amt; }
     }
-    String? top;
-    for (final c in s.cats) {
-      if (c.id != 'investments' && (tot[c.id] ?? 0) > 0 && (top == null || tot[c.id]! > tot[top]!)) top = c.id;
-    }
-    final days = items.map((e) => e.date).toSet().length;
+    final recent = List<Entry>.from(items)
+      ..sort((a, b) => b.date.compareTo(a.date) != 0 ? b.date.compareTo(a.date) : b.id.compareTo(a.id));
     final now = DateTime.now();
     final due = s.rules.where((r) {
       final df = r.day - now.day;
       return r.last != ym(now) && df >= 0 && df <= 3;
     });
+    final isNow = ym(s.view) == ym(now);
+    final range = DateTimeRange(start: DateTime(s.view.year, s.view.month, 1), end: DateTime(s.view.year, s.view.month + 1, 0));
+    final homeCats = _homeCats(tot);
+    final spendCatCount = s.visibleCats.where((c) => c.type != 'income').length;
 
-    return Scaffold(
-      floatingActionButton: GestureDetector(
-        onTap: () => showEntrySheet(context, s),
-        child: SizedBox(
-          width: 62, height: 62,
-          child: Brut(radius: 18, color: p.red, pad: EdgeInsets.zero,
-              child: const Center(child: Text('+', style: TextStyle(fontSize: 34, color: Colors.white, height: 1)))),
-        ),
-      ),
-      body: SafeArea(
-        child: ListView(padding: const EdgeInsets.fromLTRB(16, 18, 16, 110), children: [
-          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Row(children: [
-              Container(
-                width: 34, height: 34, alignment: Alignment.center,
-                decoration: BoxDecoration(color: p.red, borderRadius: BorderRadius.circular(9), border: Border.all(color: p.ink, width: 2)),
-                child: const Text('₹', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
-              ),
-              const SizedBox(width: 10),
-              Text('Stackd', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: p.ink)),
-            ]),
-            Text('EXPENSE TRACKER', style: mono(p.mute, size: 11, w: FontWeight.w500, ls: 1.8)),
+    return SafeArea(
+      child: ListView(padding: const EdgeInsets.fromLTRB(16, 18, 16, 110), children: [
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Row(children: [
+            Container(
+              width: 34, height: 34, alignment: Alignment.center,
+              decoration: BoxDecoration(color: p.red, borderRadius: BorderRadius.circular(9), border: Border.all(color: p.ink, width: 2)),
+              child: Text(Fmt.symbol, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
+            ),
+            const SizedBox(width: 10),
+            Text('Stackd', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: p.ink)),
           ]),
-          const SizedBox(height: 18),
-          Brut(
-            color: p.panel, radius: 26, shadow: 7, pad: const EdgeInsets.all(14),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                const Tag('Stackd', red: true),
+          Row(children: [
+            SqBtn('‹', s.prevMonth),
+            SizedBox(width: 74, child: Center(child: Text(monthLabel(s.view), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: p.ink)))),
+            SqBtn('›', s.nextMonth),
+            const SizedBox(width: 8),
+            SqBtn('⚙', () => Navigator.push(context, MaterialPageRoute(builder: (_) => SettingsPage(s)))),
+          ]),
+        ]),
+        const SizedBox(height: 18),
+        Brut(
+          color: p.panel, radius: 26, shadow: 7,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Brut(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(isNow ? 'TOTAL SPENT · THIS MONTH' : 'TOTAL SPENT · ${monthLabel(s.view).toUpperCase()}', style: mono(p.mute, size: 11, w: FontWeight.w600)),
+                const SizedBox(height: 8),
+                FittedBox(child: CountUp(value: spent, style: heavy(p.ink, 40))),
+                const SizedBox(height: 14),
                 Row(children: [
-                  SqBtn('‹', s.prevMonth),
-                  SizedBox(width: 70, child: Center(child: Text(monthLabel(s.view), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: p.ink)))),
-                  SqBtn('›', s.nextMonth),
-                  const SizedBox(width: 8),
-                  SqBtn('⚙', () => Navigator.push(context, MaterialPageRoute(builder: (_) => SettingsPage(s)))),
+                  StatTile(p.green, Colors.white, short(inc), 'Income'),
+                  StatTile(p.mint, p.mintInk, short(inv), 'Invested'),
+                  StatTile(p.pink, p.pinkInk, inc > 0 ? short(inc - spent - inv) : '–', 'Left'),
+                  StatTile(p.grey, p.ink, '${items.length}', 'Entries'),
                 ]),
               ]),
-              const SizedBox(height: 12),
-              _summary(p, spent, inv, items.length, top, days),
-              for (final r in due)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Brut(color: p.pink, child: Text('Due soon: ${r.name} ${inr(r.amt)} on day ${r.day}',
-                      style: TextStyle(fontWeight: FontWeight.w600, color: p.pinkInk))),
-                ),
-              _div(p, 'Categories · ${s.cats.length}'),
-              _catGrid(context, p, tot, cnt),
-              _div(p, 'Trends'),
-              _chart(p),
-              _div(p, '${s.filter == null ? 'Entries' : s.cat(s.filter!).name} · ${_shown().length}'),
-              _search(p),
-              ..._entryRows(context, p),
-            ]),
-          ),
-        ]),
-      ),
-    );
-  }
-
-  Widget _div(Pal p, String t) => Padding(
-        padding: const EdgeInsets.only(top: 18, bottom: 12),
-        child: Row(children: [
-          Expanded(child: Divider(color: p.mute.withValues(alpha: .4), thickness: 2)),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Tag(t)),
-          Expanded(child: Divider(color: p.mute.withValues(alpha: .4), thickness: 2)),
-        ]),
-      );
-
-  Widget _tile(Color bg, Color fg, String big, String small) => Expanded(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Brut(color: bg, radius: 14, shadow: 3, pad: const EdgeInsets.symmetric(vertical: 9, horizontal: 2),
-              child: Column(children: [
-                FittedBox(child: Text(big, style: heavy(fg, 17))),
-                const SizedBox(height: 3),
-                Text(small.toUpperCase(), style: mono(fg, size: 9, w: FontWeight.w600, ls: 1)),
-              ])),
-        ),
-      );
-
-  Widget _summary(Pal p, double spent, double inv, int n, String? top, int days) {
-    return Brut(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('TOTAL SPENT · THIS MONTH', style: mono(p.mute, size: 11, w: FontWeight.w600)),
-        const SizedBox(height: 8),
-        FittedBox(child: Text(inr(spent), style: heavy(p.ink, 40))),
-        const SizedBox(height: 14),
-        Row(children: [
-          _tile(p.green, Colors.white, short(inv), 'Invested'),
-          _tile(p.pink, p.pinkInk, '$n', 'Entries'),
-          _tile(p.mint, p.mintInk, top == null ? '–' : s.cat(top).icon, 'Top'),
-          _tile(p.grey, p.ink, days == 0 ? '–' : short(spent / days), 'Per day'),
-        ]),
-        const SizedBox(height: 14),
-        Container(height: 2, color: p.mute.withValues(alpha: .3)),
-        const SizedBox(height: 12),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(children: [
-            Padding(padding: const EdgeInsets.only(right: 8, bottom: 4), child: Chip2('All', s.filter == null, () => s.setFilter(s.filter), shadow: 0)),
-            for (final c in s.cats)
-              Padding(padding: const EdgeInsets.only(right: 8, bottom: 4), child: Chip2(c.name, s.filter == c.id, () => s.setFilter(c.id), shadow: 0)),
-          ]),
-        ),
-      ]),
-    );
-  }
-
-  Widget _catGrid(BuildContext context, Pal p, Map<String, double> tot, Map<String, int> cnt) {
-    return LayoutBuilder(builder: (context, box) {
-      final w = (box.maxWidth - 12) / 2;
-      Widget card(Cat c) {
-        final on = s.filter == c.id;
-        final fg = on ? p.card : p.ink;
-        final b = s.budgets[c.id];
-        final pct = b == null ? 0.0 : (tot[c.id] ?? 0) / b;
-        return SizedBox(
-          width: w,
-          child: Brut(
-            color: on ? p.ink : p.card, onTap: () => s.setFilter(c.id),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Container(
-                width: 40, height: 40, alignment: Alignment.center,
-                decoration: BoxDecoration(color: p.bg, borderRadius: BorderRadius.circular(12), border: Border.all(color: p.ink, width: 2.5)),
-                child: Text(c.icon, style: const TextStyle(fontSize: 20)),
-              ),
-              const SizedBox(height: 10),
-              FittedBox(child: Text(inr(tot[c.id] ?? 0), style: heavy(fg, 18))),
-              Text('${c.name} · ${cnt[c.id] ?? 0}', style: mono(fg.withValues(alpha: .75), size: 11, w: FontWeight.w500, ls: 0)),
-              if (b != null) ...[
-                const SizedBox(height: 8),
-                Container(
-                  height: 8, decoration: BoxDecoration(color: p.bg, borderRadius: BorderRadius.circular(6), border: Border.all(color: p.ink, width: 2)),
-                  alignment: Alignment.centerLeft,
-                  child: FractionallySizedBox(widthFactor: pct.clamp(0.0, 1.0), child: Container(color: pct >= .9 ? p.red : p.green)),
-                ),
-                const SizedBox(height: 4),
-                Text('Limit ${short(b)}', style: mono(fg.withValues(alpha: .75), size: 11, w: FontWeight.w500, ls: 0)),
-              ],
-            ]),
-          ),
-        );
-      }
-
-      return Wrap(spacing: 12, runSpacing: 12, children: [
-        for (final c in s.cats) card(c),
-        SizedBox(
-          width: w,
-          child: Brut(
-            onTap: () => showCatSheet(context, s),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Container(
-                width: 40, height: 40, alignment: Alignment.center,
-                decoration: BoxDecoration(color: p.bg, borderRadius: BorderRadius.circular(12), border: Border.all(color: p.ink, width: 2.5)),
-                child: const Text('＋', style: TextStyle(fontSize: 20)),
-              ),
-              const SizedBox(height: 10),
-              Text('New', style: heavy(p.ink, 18)),
-              Text('Add category', style: mono(p.mute, size: 11, w: FontWeight.w500, ls: 0)),
-            ]),
-          ),
-        ),
-      ]);
-    });
-  }
-
-  Widget _chart(Pal p) {
-    final vs = <double>[];
-    final labels = <String>[];
-    for (var i = 5; i >= 0; i--) {
-      final d = DateTime(s.view.year, s.view.month - i);
-      final k = ym(d);
-      vs.add(s.entries.where((e) => e.date.startsWith(k) && e.cat != 'investments').fold<double>(0, (a, e) => a + e.amt));
-      labels.add(monthLabel(d).substring(0, 3));
-    }
-    final nz = vs.where((x) => x > 0).toList();
-    final mx = vs.fold<double>(1, (a, b) => b > a ? b : a);
-    final hi = vs.fold<double>(0, (a, b) => b > a ? b : a);
-    final avg = nz.isEmpty ? 0.0 : nz.fold<double>(0, (a, b) => a + b) / nz.length;
-    final lo = nz.isEmpty ? 0.0 : nz.reduce((a, b) => a < b ? a : b);
-    final invAll = s.entries.where((e) => e.cat == 'investments').fold<double>(0, (a, e) => a + e.amt);
-    return Brut(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('SPENT · LAST 6 MONTHS', style: mono(p.mute, size: 11, w: FontWeight.w600)),
-        const SizedBox(height: 12),
-        SizedBox(
-          height: 120,
-          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            for (var i = 0; i < 6; i++)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-                    Container(
-                      height: 2 + 80 * vs[i] / mx,
-                      decoration: BoxDecoration(color: p.red, border: Border.all(color: p.ink, width: 2), borderRadius: const BorderRadius.vertical(top: Radius.circular(6))),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(labels[i], style: mono(p.ink, size: 11, w: FontWeight.w600, ls: 0)),
-                  ]),
-                ),
-              ),
-          ]),
-        ),
-        const SizedBox(height: 12),
-        Row(children: [
-          _tile(p.pink, p.pinkInk, short(hi), 'Highest'),
-          _tile(p.grey, p.ink, short(avg), 'Average'),
-          _tile(p.mint, p.mintInk, short(lo), 'Lowest'),
-        ]),
-        const SizedBox(height: 12),
-        Text('INVESTED SO FAR · ${inr(invAll)}', style: mono(p.mute, size: 11, w: FontWeight.w600)),
-      ]),
-    );
-  }
-
-  Widget _search(Pal p) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Row(children: [
-          Expanded(child: TextField(onChanged: s.setQuery, decoration: inputDeco(p, 'Search entries'))),
-          const SizedBox(width: 8),
-          Brut(
-            radius: 14, shadow: 3, pad: const EdgeInsets.symmetric(horizontal: 10),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                value: s.sort, dropdownColor: p.card, style: TextStyle(color: p.ink, fontWeight: FontWeight.w600),
-                items: const [
-                  DropdownMenuItem(value: 'new', child: Text('Newest')),
-                  DropdownMenuItem(value: 'high', child: Text('Highest')),
-                  DropdownMenuItem(value: 'old', child: Text('Oldest')),
-                ],
-                onChanged: (v) => s.setSort(v ?? 'new'),
-              ),
             ),
-          ),
-        ]),
-      );
-
-  List<Entry> _shown() {
-    final q = s.query.trim().toLowerCase();
-    final l = s.monthEntries.where((e) =>
-        (s.filter == null || e.cat == s.filter) &&
-        (q.isEmpty || '${e.note} ${e.sub} ${s.cat(e.cat).name}'.toLowerCase().contains(q))).toList();
-    int byDate(Entry a, Entry b) => a.date.compareTo(b.date) != 0 ? a.date.compareTo(b.date) : a.id.compareTo(b.id);
-    l.sort((a, b) => s.sort == 'high' ? b.amt.compareTo(a.amt) : s.sort == 'old' ? byDate(a, b) : byDate(b, a));
-    return l;
+            for (final r in due)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Brut(color: p.pink, child: Text('Due soon: ${r.name} ${money(r.amt)} on day ${r.day}',
+                    style: TextStyle(fontWeight: FontWeight.w600, color: p.pinkInk))),
+              ),
+            ..._alerts(p, tot),
+            const SectionDiv('Income'),
+            PopIn(delay: 60, child: _incomeCard(context, p, inc, items, range)),
+            const SectionDiv('Goals'),
+            PopIn(delay: 120, child: _goalsCard(context, p)),
+            const SectionDiv('Top categories'),
+            if (spendCatCount == 0)
+              Brut(
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CategoryEditorPage(s))),
+                child: Center(child: Text('No categories yet. Tap to create one.', style: TextStyle(color: p.mute))),
+              )
+            else ...[
+              _grid(context, p, tot, cnt, range, homeCats),
+              if (spendCatCount > homeCats.length) ...[
+                const SizedBox(height: 12),
+                Align(alignment: Alignment.centerLeft, child: Chip2('All categories ($spendCatCount) ›', false,
+                    () => Navigator.push(context, MaterialPageRoute(builder: (_) => AllCategoriesPage(s, range))))),
+              ],
+            ],
+            SectionDiv('Recent'),
+            if (recent.isEmpty)
+              const EmptyCard('✨', 'Nothing here yet 👀', 'Tap + to log your first one. Swipe an entry left to yeet it.')
+            else ...[
+              for (final e in recent.take(5)) EntryTile(s, e, onTap: () => showEntrySheet(context, s, edit: e)),
+              Align(alignment: Alignment.centerLeft, child: Chip2('See all entries${recent.length > 5 ? ' (${recent.length})' : ''} ›', false, onSeeAll)),
+            ],
+          ]),
+        ),
+      ]),
+    );
   }
 
-  List<Widget> _entryRows(BuildContext context, Pal p) {
-    final shown = _shown();
-    if (shown.isEmpty) {
-      return [Brut(child: Center(child: Text('No entries found. Tap + to add one.', style: TextStyle(color: p.mute))))];
-    }
-    final rows = <Widget>[];
-    var last = '';
-    for (final e in shown) {
-      if (s.sort != 'high' && e.date != last) {
-        last = e.date;
-        final sum = shown.where((x) => x.date == e.date).fold<double>(0, (a, x) => a + x.amt);
-        rows.add(Padding(
-          padding: const EdgeInsets.fromLTRB(2, 6, 2, 10),
-          child: Text('${dayLabel(e.date).toUpperCase()} · ${inr(sum)}', style: mono(p.mute, size: 12)),
-        ));
-      }
-      final c = s.cat(e.cat);
-      rows.add(Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Dismissible(
-          key: ValueKey(e.id),
-          direction: DismissDirection.endToStart,
-          confirmDismiss: (_) => confirm(context, 'Delete this entry?'),
-          onDismissed: (_) => s.deleteEntry(e.id),
-          background: Container(
-            alignment: Alignment.centerRight, padding: const EdgeInsets.only(right: 20),
-            decoration: BoxDecoration(color: p.red, borderRadius: BorderRadius.circular(18)),
-            child: const Icon(Icons.delete, color: Colors.white),
-          ),
+  List<Widget> _alerts(Pal p, Map<String, double> tot) {
+    final out = <Widget>[];
+    for (final c in s.visibleCats.where((c) => c.type == 'expense')) {
+      final b = s.budgets[c.id];
+      if (b == null || b <= 0) continue;
+      final pct = (tot[c.id] ?? 0) / b;
+      if (pct < .8) continue;
+      final over = pct >= 1;
+      out.add(Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: PopIn(
           child: Brut(
-            onTap: () => showEntrySheet(context, s, edit: e),
-            child: Row(children: [
-              Container(
-                width: 46, height: 46, alignment: Alignment.center,
-                decoration: BoxDecoration(color: c.color, borderRadius: BorderRadius.circular(13), border: Border.all(color: p.ink, width: 2.5)),
-                child: Text(c.icon, style: const TextStyle(fontSize: 21)),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(e.note.isNotEmpty ? e.note : e.sub.isNotEmpty ? e.sub : c.name,
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w700, color: p.ink)),
-                  Text('${c.name}${e.sub.isNotEmpty ? ' · ${e.sub}' : ''} · ${dayLabel(e.date)}',
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: mono(p.mute, size: 12, w: FontWeight.w500, ls: 0)),
-                ]),
-              ),
-              const SizedBox(width: 8),
-              Text(inr(e.amt), style: heavy(p.ink, 17)),
-            ]),
+            color: over ? p.red : p.pink,
+            child: Text(over ? '😬 ${c.icon} ${c.name} is over budget: ${money(tot[c.id] ?? 0)} of ${money(b)}' : '👀 ${c.icon} ${c.name} is at ${(pct * 100).round()}% of its ${money(b)} budget',
+                style: TextStyle(fontWeight: FontWeight.w700, color: over ? Colors.white : p.pinkInk)),
           ),
         ),
       ));
     }
-    return rows;
+    return out;
   }
+
+  void _goals(BuildContext c) => Navigator.push(c, MaterialPageRoute(builder: (_) => GoalsPage(s)));
+
+  Widget _goalsCard(BuildContext context, Pal p) {
+    final open = s.goals.where((g) => !g.done).toList();
+    final shown = (open.isEmpty ? s.goals : open).take(2).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (shown.isEmpty)
+        Brut(
+          onTap: () => _goals(context),
+          child: Row(children: [
+            const Text('🎯', style: TextStyle(fontSize: 26)),
+            const SizedBox(width: 12),
+            Expanded(child: Text('No goals yet. Set one and watch the bar fill up.', style: TextStyle(color: p.mute))),
+          ]),
+        )
+      else
+        for (final g in shown)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Brut(
+              onTap: () => _goals(context),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Text(g.icon, style: const TextStyle(fontSize: 22)),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(g.name, style: TextStyle(fontWeight: FontWeight.w800, color: p.ink))),
+                  Text('${(g.pct * 100).round()}%', style: mono(p.mute)),
+                ]),
+                const SizedBox(height: 10),
+                AnimBar(g.pct, g.done ? p.green : p.red),
+                const SizedBox(height: 6),
+                Text('${money(g.saved)} of ${money(g.target)}', style: mono(p.mute, size: 11, w: FontWeight.w500, ls: 0)),
+              ]),
+            ),
+          ),
+      Align(alignment: Alignment.centerLeft, child: Chip2(s.goals.isEmpty ? '＋ New goal' : 'All goals (${s.goals.length}) ›', false, () => _goals(context))),
+    ]);
+  }
+
+  /// Pinned categories first, then the biggest spends this month, up to 4 (never income).
+  List<Cat> _homeCats(Map<String, double> tot) {
+    final l = s.visibleCats.where((c) => c.type != 'income').toList();
+    final idx = {for (var i = 0; i < l.length; i++) l[i].id: i};
+    final pinned = l.where((c) => c.pinned).toList();
+    final rest = l.where((c) => !c.pinned).toList()
+      ..sort((a, b) {
+        final d = (tot[b.id] ?? 0).compareTo(tot[a.id] ?? 0);
+        return d != 0 ? d : idx[a.id]!.compareTo(idx[b.id]!);
+      });
+    return [...pinned, ...rest].take(pinned.length > 4 ? pinned.length : 4).toList();
+  }
+
+  Widget _incomeCard(BuildContext context, Pal p, double inc, List<Entry> items, DateTimeRange range) {
+    final ids = s.cats.where((c) => c.type == 'income').map((c) => c.id).toSet();
+    final n = items.where((e) => ids.contains(e.cat)).length;
+    return Brut(
+      onTap: ids.isEmpty
+          ? null
+          : () => Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(body: TransactionsPage(s, initialCats: ids, initialRange: range, back: true)))),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('INCOME · ${monthLabel(s.view).toUpperCase()}', style: mono(p.mute, size: 11, w: FontWeight.w600)),
+            const SizedBox(height: 4),
+            FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: CountUp(value: inc, style: heavy(p.green, 26))),
+            Text('$n entries${ids.isEmpty ? '' : ' · tap to view'}', style: TextStyle(color: p.mute, fontSize: 12)),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        Chip2('＋ Add income', false, () => showEntrySheet(context, s, type: 'income')),
+      ]),
+    );
+  }
+
+  Widget _grid(BuildContext context, Pal p, Map<String, double> tot, Map<String, int> cnt, DateTimeRange range, List<Cat> list) {
+    return LayoutBuilder(builder: (context, box) {
+      final w = (box.maxWidth - 12) / 2;
+      return Wrap(spacing: 12, runSpacing: 12, children: [
+        for (final c in list)
+          SizedBox(
+            width: w,
+            child: Brut(
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CategoryDetailPage(s, c.id, range))),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(
+                  width: 40, height: 40, alignment: Alignment.center,
+                  decoration: BoxDecoration(color: p.bg, borderRadius: BorderRadius.circular(12), border: Border.all(color: p.ink, width: 2.5)),
+                  child: Text(c.icon, style: const TextStyle(fontSize: 20)),
+                ),
+                const SizedBox(height: 10),
+                FittedBox(child: Text(money(tot[c.id] ?? 0), style: heavy(c.type == 'income' ? p.green : p.ink, 18))),
+                Text('${c.name} · ${cnt[c.id] ?? 0}', maxLines: 1, overflow: TextOverflow.ellipsis, style: mono(p.ink.withOpacity(.75), size: 11, w: FontWeight.w500, ls: 0)),
+                if (c.type == 'expense' && s.budgets[c.id] != null) ...[
+                  const SizedBox(height: 8),
+                  _meter(p, (tot[c.id] ?? 0) / s.budgets[c.id]!),
+                  const SizedBox(height: 4),
+                  Text('Limit ${short(s.budgets[c.id]!)}', style: mono(p.ink.withOpacity(.75), size: 11, w: FontWeight.w500, ls: 0)),
+                ],
+              ]),
+            ),
+          ),
+      ]);
+    });
+  }
+
+  Widget _meter(Pal p, double pct) => AnimBar(pct, pct >= .9 ? p.red : p.green);
+}
+
+
+/// Every spend/invest category for the month (the Home screen only shows the top few).
+class AllCategoriesPage extends StatelessWidget {
+  final AppStore s;
+  final DateTimeRange range;
+  const AllCategoriesPage(this.s, this.range, {super.key});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: s,
+        builder: (context, _) {
+          final p = Pal.of(context);
+          final items = s.entries.where((e) => e.date.startsWith(ym(range.start))).toList();
+          final tot = <String, double>{}, cnt = <String, int>{};
+          for (final e in items) {
+            tot[e.cat] = (tot[e.cat] ?? 0) + e.amt;
+            cnt[e.cat] = (cnt[e.cat] ?? 0) + 1;
+          }
+          final list = s.visibleCats.where((c) => c.type != 'income').toList();
+          return subPage(context, 'All categories.', [
+            Text(monthLabel(range.start), style: mono(p.mute)),
+            const SizedBox(height: 12),
+            HomePage(s, onSeeAll: () {})._grid(context, p, tot, cnt, range, list),
+            const SizedBox(height: 16),
+            Align(alignment: Alignment.centerLeft, child: Chip2('Manage categories ›', false, () => Navigator.push(context, MaterialPageRoute(builder: (_) => CategoriesPage(s))))),
+          ]);
+        },
+      );
 }

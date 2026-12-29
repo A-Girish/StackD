@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
+import 'fx.dart';
 
 /// Colour palette for the cream "card" look (light) and its dark twin.
 class Pal {
@@ -33,8 +34,8 @@ ThemeData buildTheme(Brightness b) {
   );
 }
 
-/// A bordered card with a hard offset shadow.
-class Brut extends StatelessWidget {
+/// A bordered card with a hard offset shadow. When tappable it squishes down and buzzes.
+class Brut extends StatefulWidget {
   final Widget child;
   final Color? color;
   final double radius, shadow, border;
@@ -42,21 +43,44 @@ class Brut extends StatelessWidget {
   final VoidCallback? onTap;
   const Brut({super.key, required this.child, this.color, this.radius = 18, this.shadow = 4,
       this.border = 2.5, this.pad = const EdgeInsets.all(14), this.onTap});
+  @override
+  State<Brut> createState() => _BrutState();
+}
+
+class _BrutState extends State<Brut> {
+  bool down = false;
 
   @override
   Widget build(BuildContext context) {
+    final w = widget;
     final p = Pal.of(context);
-    final box = Container(
-      padding: pad,
+    final sh = down ? w.shadow * .25 : w.shadow;
+    final off = w.shadow - sh;
+    final box = AnimatedContainer(
+      duration: const Duration(milliseconds: 90),
+      curve: Curves.easeOut,
+      transform: Matrix4.translationValues(off, off, 0),
+      padding: w.pad,
       decoration: BoxDecoration(
-        color: color ?? p.card,
-        borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: p.ink, width: border),
-        boxShadow: shadow > 0 ? [BoxShadow(color: p.sh, offset: Offset(shadow, shadow), blurRadius: 0)] : null,
+        color: w.color ?? p.card,
+        borderRadius: BorderRadius.circular(w.radius),
+        border: w.border > 0 ? Border.all(color: p.ink, width: w.border) : null,
+        boxShadow: sh > 0 ? [BoxShadow(color: p.sh, offset: Offset(sh, sh), blurRadius: 0)] : null,
       ),
-      child: child,
+      child: w.child,
     );
-    return onTap == null ? box : GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: box);
+    if (w.onTap == null) return box;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => down = true),
+      onTapUp: (_) => setState(() => down = false),
+      onTapCancel: () => setState(() => down = false),
+      onTap: () {
+        Fx.tap();
+        w.onTap!();
+      },
+      child: box,
+    );
   }
 }
 
@@ -145,3 +169,20 @@ Future<bool> confirm(BuildContext c, String msg, {String ok = 'Delete'}) async =
               TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(ok)),
             ]))) ??
     false;
+
+Color typeColor(Pal p, String type) =>
+    type == 'income' ? p.green : type == 'investment' ? const Color(0xFF8B5CF6) : p.red;
+
+/// A settings-style page with a back button and a scrolling list.
+Widget subPage(BuildContext context, String title, List<Widget> children, {List<Widget>? actions}) {
+  final p = Pal.of(context);
+  return Scaffold(
+    appBar: AppBar(
+      title: Text(title, style: heavy(p.ink, 24)),
+      leading: Padding(padding: const EdgeInsets.all(6), child: SqBtn('‹', () => Navigator.pop(context))),
+      leadingWidth: 56,
+      actions: actions,
+    ),
+    body: SafeArea(child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: children)),
+  );
+}

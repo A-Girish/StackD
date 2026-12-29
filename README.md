@@ -1,53 +1,55 @@
-# Stackd
+# Stackd 2.0
 
-A card-style expense and investment tracker. Manual entry, fully offline, no ads, no login. Built with Flutter.
+A card-style expense, income and investment tracker. Manual entry, fully offline, no ads, no login. Built with Flutter 3.22+ (Dart 3.4+).
 
-## Features
-- Categories: Food, Travel, Essentials, Bills, Investments, plus your own custom ones
-- Bill types (Recharge, Room rent, Electricity...) and investment types (SIP, Stocks, FD, Gold)
-- Monthly summary, per-category cards, 6-month spending chart
-- Edit entries, swipe left to delete, search, sort, daily totals
-- Monthly budgets with progress bars, recurring bills with "due soon" reminders
-- Quick-add shortcuts, backup/restore (copy and paste), light/dark theme, PIN lock
-- All data stays on the device (shared_preferences)
+## What's new in 2.0
+- **Data-safe upgrades:** versioned storage, automatic migration, safety copies, read-only safe mode (see `UPGRADING.md`)
+- **Fully custom categories:** starter packs (Student, Working professional, Family, Freelancer, Start empty), any emoji, colour, type (Spend / Invest / Income), own sub-types, reorder, hide, delete
+- **History tab:** search, filters (category, account, amount, date range), sorting, paged loading, collapsible days
+- **Insights tab:** donut by category (tap to drill in), per-category pages (trend, averages, change vs previous period, biggest entries), 6/12-month trend, weekday pattern, top spends, investment split and growth, income and savings rate
+- **Income** tracking, **accounts** (Cash, UPI, Bank, your own), **currency** setting
+- Faster entry: keypad-first form, repeat last, quick adds, **undo** after delete
+- Backups: daily automatic file (last 7), share backup file, CSV export, monthly PDF report, restore from file list or pasted text
+- PIN stored as a salted hash, optional fingerprint unlock
+
+Not in this version (they need native Android setup): scheduled bill notifications and a home-screen widget.
 
 ## Run it
-1. Install Flutter (https://docs.flutter.dev/get-started/install) and run `flutter doctor`.
-2. In this folder, generate the Android/iOS platform folders (keeps `lib/` and `pubspec.yaml` as they are):
-   ```
-   flutter create . --org com.yourname --project-name stackd
-   flutter pub get
-   ```
-   Pick your own `--org`. The resulting app id (e.g. `com.yourname.stackd`) cannot change after a Play Store release.
-3. Connect a phone with USB debugging (or start an emulator) and run `flutter run`.
+```
+flutter create . --org com.yourname --project-name stackd
+flutter pub get
+flutter run
+```
+`flutter create .` adds the android/ios folders and leaves `lib/` and `pubspec.yaml` alone. Keep the repo's `test/widget_test.dart`.
 
-If `flutter create` adds a `test/widget_test.dart` that fails, keep the one in this repo.
+## One-time Android setup (only for fingerprint unlock)
+The app works without this; the fingerprint switch will just say it is unavailable.
+1. In `android/app/src/main/kotlin/<your/package>/MainActivity.kt`, change the base class to `FlutterFragmentActivity` (import `io.flutter.embedding.android.FlutterFragmentActivity`).
+2. In `android/app/src/main/AndroidManifest.xml`, add `<uses-permission android:name="android.permission.USE_BIOMETRIC"/>` above `<application>`.
+
+## Tests
+`flutter test` runs the migration and formatting tests. Run it before every release.
 
 ## Share a test build
-```
-flutter build apk --release
-```
-The file is `build/app/outputs/flutter-apk/app-release.apk`. Send it to testers; they must allow "install from unknown sources".
+`flutter build apk --release` then send `build/app/outputs/flutter-apk/app-release.apk`.
 
 ## Play Store
-```
-flutter build appbundle --release
-```
-Upload `build/app/outputs/bundle/release/app-release.aab`. Before that, create a signing key and follow https://docs.flutter.dev/deployment/android. New personal Play accounts must run a closed test with 12 testers for 14 days before production.
+`flutter build appbundle --release`, then follow https://docs.flutter.dev/deployment/android. Read `UPGRADING.md` first: the app ID and signing key must never change.
 
-## Project layout
+## Layout
 ```
-lib/main.dart            app entry, theme mode, PIN lock screen
-lib/store.dart           all state and persistence (AppStore)
-lib/models.dart          Cat, Entry, Quick, Rule
-lib/home_page.dart       main screen
-lib/entry_sheet.dart     add/edit entry and new-category sheets
-lib/settings_pages.dart  settings menu and its sub pages
-lib/theme.dart           palette and card widgets
-lib/util.dart            date and rupee formatting
-test/widget_test.dart    formatting tests
+lib/main.dart             app entry, onboarding / lock / safe-mode routing
+lib/store.dart            state and persistence (AppStore)
+lib/migrations.dart       schema version and upgrade steps
+lib/models.dart           Cat, Account, Entry, Quick, Rule, starter packs
+lib/shell.dart            bottom tabs (Home, Insights, History)
+lib/home_page.dart        month overview and recent entries
+lib/transactions_page.dart  history with filters
+lib/insights_page.dart    analysis and per-category pages
+lib/entry_sheet.dart      keypad-first add/edit sheet
+lib/category_pages.dart   category manager and editor
+lib/settings_pages.dart   settings and sub pages
+lib/onboarding.dart       first-run setup
+lib/services.dart         backups, CSV, PDF, fingerprint
+lib/charts.dart, widgets.dart, theme.dart, util.dart
 ```
-
-## Notes
-- The PIN is a convenience lock stored on the device, not strong security.
-- Backups made in the web version of Stackd can be pasted into Import.
