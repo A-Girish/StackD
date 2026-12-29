@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'category_pages.dart';
 import 'fx.dart';
 import 'models.dart';
@@ -26,6 +27,7 @@ class _EntrySheet extends StatefulWidget {
 
 class _EntrySheetState extends State<_EntrySheet> {
   final noteC = TextEditingController();
+  final amountC = TextEditingController();
   String amt = '', cat = '', sub = '', acc = 'cash', err = '', mode = 'expense', to = '';
   late DateTime date;
   AppStore get s => widget.s;
@@ -36,7 +38,9 @@ class _EntrySheetState extends State<_EntrySheet> {
     final e = widget.edit;
     if (e != null) {
       amt = e.amt == e.amt.roundToDouble() ? e.amt.toStringAsFixed(0) : e.amt.toString();
+      amountC.text = amt;
       cat = e.cat; mode = s.cat(e.cat).type; sub = e.sub; acc = e.acc; noteC.text = e.note; if (e.to.isNotEmpty) to = e.to;
+      amountC.text = amt;
       date = DateTime.parse(e.date);
     } else {
       mode = widget.type ?? 'expense';
@@ -50,22 +54,10 @@ class _EntrySheetState extends State<_EntrySheet> {
 
   @override
   void dispose() {
+    amountC.dispose();
     noteC.dispose();
     super.dispose();
   }
-
-  void _key(String k) => setState(() {
-        err = '';
-        if (k == '⌫') {
-          if (amt.isNotEmpty) amt = amt.substring(0, amt.length - 1);
-        } else if (k == '.') {
-          if (!amt.contains('.')) amt = amt.isEmpty ? '0.' : '$amt.';
-        } else {
-          if (amt.contains('.') && amt.split('.')[1].length >= 2) return;
-          if (amt.length >= 10) return;
-          amt = amt == '0' ? k : '$amt$k';
-        }
-      });
 
   double? get _amt => double.tryParse(amt);
 
@@ -116,6 +108,7 @@ class _EntrySheetState extends State<_EntrySheet> {
     if (e == null) return;
     setState(() {
       amt = e.amt == e.amt.roundToDouble() ? e.amt.toStringAsFixed(0) : e.amt.toString();
+      amountC.text = amt;
       cat = e.cat; mode = s.cat(e.cat).type; sub = e.sub; acc = e.acc; noteC.text = e.note; if (e.to.isNotEmpty) to = e.to;
     });
   }
@@ -141,18 +134,23 @@ class _EntrySheetState extends State<_EntrySheet> {
             Text(widget.edit == null ? (mode == 'income' ? 'Add income.' : mode == 'transfer' ? 'Move money.' : 'Add entry.') : 'Edit entry.', style: heavy(p.ink, 24)),
           ]),
           const SizedBox(height: 14),
-          // amount display
-          Brut(
-            color: p.bg, radius: 16, shadow: 3,
-            child: Row(children: [
-              Text(Fmt.symbol, style: heavy(p.mute, 28)),
-              const SizedBox(width: 8),
-              Expanded(child: FittedBox(alignment: Alignment.centerLeft, fit: BoxFit.scaleDown, child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 140),
-                transitionBuilder: (c, a) => ScaleTransition(scale: Tween(begin: .8, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutBack)), child: c),
-                child: Text(amt.isEmpty ? '0' : amt, key: ValueKey(amt), style: heavy(amt.isEmpty ? p.mute : p.ink, 38)),
-              ))),
-            ]),
+          // Native platform numeric keyboard for amount entry.
+          TextField(
+            controller: amountC,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
+            ],
+            onChanged: (value) => setState(() {
+              amt = value;
+              err = '';
+            }),
+            style: heavy(p.ink, 34),
+            decoration: inputDeco(p, 'Amount').copyWith(
+              prefixText: '${Fmt.symbol} ',
+              prefixStyle: heavy(p.mute, 28),
+              counterText: '',
+            ),
           ),
           if (widget.edit == null && (s.lastEntry != null || s.quick.isNotEmpty)) ...[
             const SizedBox(height: 12),
@@ -163,21 +161,13 @@ class _EntrySheetState extends State<_EntrySheet> {
                   setState(() {
                     cat = q.cat; mode = s.cat(q.cat).type; sub = q.sub;
                     amt = q.amt == q.amt.roundToDouble() ? q.amt.toStringAsFixed(0) : q.amt.toString();
+                    amountC.text = amt;
                     noteC.text = q.note;
                   });
                 }),
             ]),
           ],
           const SizedBox(height: 12),
-          GridView.count(
-            crossAxisCount: 3, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 8, crossAxisSpacing: 8, childAspectRatio: 2.6,
-            children: [
-              for (final k in ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'])
-                Brut(radius: 12, shadow: 2, pad: EdgeInsets.zero, onTap: () => _key(k),
-                    child: Center(child: Text(k, style: heavy(p.ink, 20)))),
-            ],
-          ),
           const Label('Add as'),
           Wrap(spacing: 9, runSpacing: 9, children: [
             for (final t in [...catTypes, 'transfer']) Chip2(t == 'transfer' ? 'Transfer' : typeNames[t]!, mode == t, () => _setMode(t)),
