@@ -108,6 +108,7 @@ class _EntrySheetState extends State<_EntrySheet> {
     if (e == null) return;
     setState(() {
       amt = e.amt == e.amt.roundToDouble() ? e.amt.toStringAsFixed(0) : e.amt.toString();
+      amountC.text = amt;
       cat = e.cat; mode = s.cat(e.cat).type; sub = e.sub; acc = e.acc; noteC.text = e.note; if (e.to.isNotEmpty) to = e.to;
     });
   }
@@ -160,6 +161,7 @@ class _EntrySheetState extends State<_EntrySheet> {
                   setState(() {
                     cat = q.cat; mode = s.cat(q.cat).type; sub = q.sub;
                     amt = q.amt == q.amt.roundToDouble() ? q.amt.toStringAsFixed(0) : q.amt.toString();
+                    amountC.text = amt;
                     noteC.text = q.note;
                   });
                 }),
